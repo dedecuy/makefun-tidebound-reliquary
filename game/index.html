@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tidebound Reliquary — a roguelike deckbuilder</title>
+<style>
+  :root{
+    --ink:#eaf6f4; --dim:#9fc4c9; --gold:#ffd97a; --teal:#57d9c5; --coral:#ff8a7a;
+    --panel:rgba(8,34,48,.82); --panel2:rgba(13,52,70,.88); --line:rgba(140,220,205,.35);
+  }
+  *{box-sizing:border-box; margin:0; padding:0}
+  html,body{height:100%}
+  body{
+    font-family:Georgia,'Iowan Old Style','Times New Roman',serif; color:var(--ink);
+    background:
+      radial-gradient(1100px 520px at 50% -12%, rgba(87,217,197,.28), transparent 62%),
+      radial-gradient(760px 460px at 88% 108%, rgba(46,90,160,.4), transparent 65%),
+      linear-gradient(180deg,#07293d 0%,#05202f 46%,#03141f 100%);
+    overflow:hidden; user-select:none;
+  }
+  #sea{position:fixed; inset:0; pointer-events:none}
+  .bubble{position:absolute; border-radius:50%; border:1px solid rgba(190,240,230,.5);
+    background:radial-gradient(circle at 32% 30%, rgba(255,255,255,.75), rgba(160,225,215,.08) 60%);
+    animation:rise linear infinite}
+  @keyframes rise{from{transform:translateY(24px)} to{transform:translateY(-108vh)}}
+  .ray{position:absolute; top:-12%; width:130px; height:78%; transform:rotate(14deg);
+    background:linear-gradient(180deg, rgba(180,240,225,.15), transparent 78%); filter:blur(7px)}
+  #app{position:relative; height:100vh; display:flex; flex-direction:column}
+  /* ---------- top bar ---------- */
+  #topbar{display:flex; align-items:center; gap:18px; padding:10px 22px;
+    background:linear-gradient(180deg, rgba(3,20,31,.88), rgba(3,20,31,.55));
+    border-bottom:1px solid var(--line); font-size:15px; z-index:5}
+  #topbar .brand{font-size:19px; letter-spacing:.14em; color:var(--gold); text-transform:uppercase}
+  .stat{display:flex; align-items:center; gap:6px; color:var(--dim)}
+  .stat b{color:var(--ink); font-size:17px}
+  .hpbar{width:150px; height:12px; border:1px solid var(--line); border-radius:7px; overflow:hidden; background:rgba(0,0,0,.45)}
+  .hpbar i{display:block; height:100%; background:linear-gradient(90deg,#ff7a66,#ffb36b); transition:width .45s}
+  #relics{display:flex; gap:6px; margin-left:auto}
+  .relic{width:34px; height:34px; border:1px solid var(--line); border-radius:9px; background:var(--panel2);
+    display:grid; place-items:center; font-size:18px; cursor:help}
+  .iconbtn{background:var(--panel2); color:var(--ink); border:1px solid var(--line); border-radius:9px;
+    padding:6px 12px; font:inherit; font-size:14px; cursor:pointer}
+  .iconbtn:hover{border-color:var(--gold); color:var(--gold)}
+  /* ---------- screens ---------- */
+  .screen{flex:1; display:none; flex-direction:column; align-items:center; justify-content:center;
+    padding:18px 26px; min-height:0; position:relative}
+  .screen.on{display:flex}
+  h1.title{font-size:64px; letter-spacing:.06em; color:var(--gold); text-align:center;
+    text-shadow:0 3px 0 #7a5a17, 0 10px 34px rgba(0,0,0,.65)}
+  .subtitle{margin-top:8px; font-size:19px; color:var(--dim); text-align:center; max-width:760px; line-height:1.45}
+  .bigbtn{margin-top:26px; font:inherit; font-size:21px; letter-spacing:.08em; cursor:pointer;
+    color:#1c2b12; background:linear-gradient(180deg,#ffe9a8,#f2c14e); border:0; border-radius:14px;
+    padding:14px 42px; box-shadow:0 8px 26px rgba(242,193,78,.35)}
+  .bigbtn:hover{filter:brightness(1.07)}
+  .ghostbtn{margin-top:14px; font:inherit; font-size:16px; cursor:pointer; color:var(--ink);
+    background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 26px}
+  .ghostbtn:hover{border-color:var(--gold); color:var(--gold)}
+  .howto{display:flex; gap:14px; margin-top:30px}
+  .howto div{width:225px; background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px 16px}
+  .howto h3{color:var(--teal); font-size:16px; letter-spacing:.06em; margin-bottom:6px}
+  .howto p{color:var(--dim); font-size:14.5px; line-height:1.45}
+  /* ---------- battle ---------- */
+  #battle{justify-content:flex-start; padding-top:8px}
+  #arena{flex:1; width:100%; max-width:1180px; display:flex; align-items:flex-end; justify-content:space-between; min-height:0}
+  #diver{width:230px; text-align:center; position:relative}
+  #diver .figure{font-size:118px; line-height:1; filter:drop-shadow(0 16px 22px rgba(0,0,0,.6));
+    animation:bob 3.4s ease-in-out infinite}
+  @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+  .nameplate{margin-top:4px; font-size:17px; letter-spacing:.05em}
+  .platebar{width:190px; margin:6px auto 0}
+  .chips{display:flex; gap:6px; justify-content:center; margin-top:7px; min-height:24px; flex-wrap:wrap}
+  .chip{background:var(--panel2); border:1px solid var(--line); border-radius:999px; padding:2px 10px; font-size:13px}
+  .chip.shell{color:#bfe9ff}.chip.might{color:var(--gold)}.chip.bad{color:var(--coral)}
+  #enemies{display:flex; gap:34px; align-items:flex-end; padding-right:16px}
+  .enemy{width:218px; text-align:center; position:relative; border-radius:18px; padding:8px 6px 4px;
+    border:2px solid transparent; transition:border-color .15s, transform .15s}
+  .enemy.targetable{cursor:pointer; border-color:rgba(255,217,122,.75); animation:pulse 1s ease-in-out infinite}
+  .enemy.targetable:hover{transform:translateY(-5px)}
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 rgba(255,217,122,0)}50%{box-shadow:0 0 26px rgba(255,217,122,.4)}}
+  .enemy .figure{height:168px; display:grid; place-items:center; animation:bob 4.1s ease-in-out infinite}
+  .enemy.dead{opacity:.25; filter:grayscale(1)}
+  .enemy.shake{animation:shake .38s}
+  @keyframes shake{20%{transform:translateX(-9px)}45%{transform:translateX(8px)}70%{transform:translateX(-5px)}}
+  .intent{display:inline-flex; gap:6px; align-items:center; background:rgba(60,16,16,.85);
+    border:1px solid rgba(255,150,130,.65); color:#ffd9d2; border-radius:999px; padding:3px 12px; font-size:14.5px}
+  .intent.calm{background:rgba(10,44,54,.88); border-color:var(--line); color:var(--dim)}
+  .floater{position:absolute; left:50%; top:22%; transform:translateX(-50%); font-size:30px; font-weight:bold;
+    color:var(--coral); text-shadow:0 2px 8px #000; animation:floatup 1.05s ease-out forwards; pointer-events:none; z-index:9}
+  .floater.good{color:var(--teal)} .floater.gold{color:var(--gold)}
+  @keyframes floatup{to{transform:translate(-50%,-64px); opacity:0}}
+  #log{min-height:26px; color:var(--dim); font-size:16px; font-style:italic; text-align:center; padding:2px 10px}
+  /* ---------- hand ---------- */
+  #handbar{width:100%; max-width:1240px; display:flex; align-items:flex-end; gap:14px; padding:0 8px 12px}
+  #piles{display:flex; flex-direction:column; gap:8px; width:104px}
+  .pile{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:8px 10px;
+    text-align:center; font-size:13.5px; color:var(--dim)}
+  .pile b{display:block; font-size:21px; color:var(--ink)}
+  #energy{width:104px; text-align:center}
+  #orbs{display:flex; gap:6px; justify-content:center; min-height:30px}
+  .orb{width:27px; height:27px; border-radius:50%; border:2px solid rgba(255,217,122,.8);
+    background:radial-gradient(circle at 35% 30%, #fff3c4, #f2c14e 62%, #9a6d14); box-shadow:0 0 14px rgba(242,193,78,.65)}
+  .orb.spent{background:rgba(20,40,52,.8); box-shadow:none; border-color:rgba(140,220,205,.3)}
+  #energy .lbl{margin-top:5px; color:var(--dim); font-size:13.5px; letter-spacing:.1em}
+  #hand{flex:1; display:flex; justify-content:center; align-items:flex-end; min-height:212px}
+  .card{width:148px; height:208px; margin:0 -7px; border-radius:14px; padding:9px 10px; cursor:pointer;
+    background:linear-gradient(180deg,#123c52,#0a2a3d); border:2px solid #4d7d8f; position:relative;
+    display:flex; flex-direction:column; transition:transform .16s, box-shadow .16s, border-color .16s;
+    box-shadow:0 10px 24px rgba(0,0,0,.5); transform-origin:50% 115%}
+  .card:hover{transform:translateY(-26px) scale(1.06); z-index:6; border-color:var(--gold)}
+  .card.selected{transform:translateY(-34px) scale(1.08); border-color:var(--gold); z-index:7;
+    box-shadow:0 0 30px rgba(255,217,122,.55)}
+  .card.unaffordable{filter:saturate(.35) brightness(.72); cursor:not-allowed}
+  .card.common{border-color:#5f9db0}.card.uncommon{border-color:#57d9c5}.card.rare{border-color:var(--gold)}
+  .card .cost{position:absolute; top:-11px; left:-11px; width:34px; height:34px; border-radius:50%;
+    display:grid; place-items:center; font-size:18px; font-weight:bold; color:#1c2b12;
+    background:radial-gradient(circle at 35% 30%, #fff3c4, #f2c14e 65%, #9a6d14); border:2px solid #ffe9a8}
+  .card .cname{font-size:15.5px; text-align:center; color:var(--gold); min-height:38px; line-height:1.15}
+  .card .art{height:66px; display:grid; place-items:center; font-size:46px; margin:2px 0 5px;
+    background:radial-gradient(closest-side, rgba(87,217,197,.3), rgba(6,30,44,.15));
+    border:1px solid rgba(140,220,205,.3); border-radius:9px}
+  .card .kind{text-align:center; font-size:11.5px; letter-spacing:.18em; color:var(--teal); text-transform:uppercase}
+  .card .ctext{margin-top:5px; font-size:13.5px; line-height:1.32; color:var(--ink); text-align:center}
+  #endturn{width:118px; font:inherit; font-size:17px; cursor:pointer; color:#10222e; border:0; border-radius:14px;
+    padding:16px 8px; background:linear-gradient(180deg,#9fe8d8,#3fbfa9); box-shadow:0 8px 22px rgba(63,191,169,.35)}
+  #endturn:hover{filter:brightness(1.08)} #endturn:disabled{filter:grayscale(.8) brightness(.7); cursor:wait}
+  /* ---------- map ---------- */
+  #mapwrap{flex:1; width:100%; max-width:980px; position:relative; min-height:0}
+  #mapsvg{position:absolute; inset:0; width:100%; height:100%}
+  .node{position:absolute; width:44px; height:44px; margin:-22px 0 0 -22px; border-radius:50%;
+    display:grid; place-items:center; font-size:21px; background:var(--panel2);
+    border:2px solid rgba(140,220,205,.45); color:var(--ink); z-index:2}
+  .node small{position:absolute; top:46px; font-size:11px; color:var(--dim); letter-spacing:.04em; white-space:nowrap;
+    text-shadow:0 1px 4px #000}
+  .node.done{opacity:.45; border-color:var(--teal)}
+  .node.here{border-color:var(--gold); box-shadow:0 0 22px rgba(255,217,122,.55)}
+  .node.open{cursor:pointer; border-color:var(--gold); animation:pulse 1.2s ease-in-out infinite}
+  .node.open:hover{transform:scale(1.12)}
+  .node.boss{width:62px; height:62px; margin:-31px 0 0 -31px; font-size:32px; border-color:var(--coral)}
+  .node.boss small{top:64px}
+  .screenhead{text-align:center; margin-bottom:8px}
+  .screenhead h2{font-size:36px; color:var(--gold); letter-spacing:.05em}
+  .screenhead p{color:var(--dim); font-size:16.5px; margin-top:4px}
+  /* ---------- panels / choices ---------- */
+  .choices{display:flex; gap:20px; justify-content:center; align-items:stretch; margin-top:16px; flex-wrap:wrap}
+  .choices .card{margin:0; width:176px; height:248px}
+  .choices .card .art{height:88px; font-size:58px}
+  .panel{background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:24px 30px;
+    max-width:680px; text-align:center}
+  .panel p{color:var(--dim); font-size:17px; line-height:1.55}
+  .optbtn{display:block; width:100%; margin-top:14px; font:inherit; font-size:17px; cursor:pointer;
+    color:var(--ink); background:var(--panel2); border:1px solid var(--line); border-radius:12px; padding:13px 18px}
+  .optbtn:hover:not(:disabled){border-color:var(--gold); color:var(--gold)}
+  .optbtn:disabled{opacity:.45; cursor:not-allowed}
+  .shoprow{display:flex; gap:16px; align-items:stretch; margin-top:14px; flex-wrap:wrap; justify-content:center}
+  .price{text-align:center; margin-top:8px; color:var(--gold); font-size:16px}
+  #toast{position:fixed; left:50%; bottom:26px; transform:translateX(-50%) translateY(20px); opacity:0;
+    background:rgba(4,26,38,.95); border:1px solid var(--gold); color:var(--gold); border-radius:12px;
+    padding:11px 22px; font-size:16px; transition:.3s; z-index:20; pointer-events:none}
+  #toast.on{opacity:1; transform:translateX(-50%)}
+  .deckgrid{display:flex; flex-wrap:wrap; gap:10px; justify-content:center; max-width:1060px; overflow-y:auto; padding:8px}
+  .deckgrid .card{width:126px; height:176px; margin:0}
+  .deckgrid .card .art{height:48px; font-size:34px}
+  .keys{color:var(--dim); font-size:14px; margin-top:16px}
+  .keys b{color:var(--ink)}
+</style>
+</head>
+<body>
+<div id="sea" aria-hidden="true"></div>
+<div id="app">
+  <header id="topbar">
+    <span class="brand">⚓ Tidebound Reliquary</span>
+    <span class="stat">❤️ <span class="hpbar"><i id="hpfill"></i></span> <b id="hptext">72/72</b></span>
+    <span class="stat">🪙 <b id="goldtext">0</b> pearls</span>
+    <span class="stat">🗺️ <b id="depthtext">Surface</b></span>
+    <span class="stat">🂠 <b id="decktext">10</b> cards</span>
+    <div id="relics"></div>
+    <button class="iconbtn" id="deckbtn">View deck</button>
+    <button class="iconbtn" id="mutebtn">🔊 Sound</button>
+  </header>
+  <main id="stage" style="flex:1; display:flex; flex-direction:column; min-height:0"></main>
+</div>
+<div id="toast"></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
